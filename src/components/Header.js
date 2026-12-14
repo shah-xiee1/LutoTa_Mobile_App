@@ -1,42 +1,85 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../context/ThemeContext';
+import { FONTS } from '../theme/theme';
 
-export const Header = ({ onOpenTips, onOpenAbout }) => {
+export const Header = ({
+  title = 'LutoTa',
+  subtitle,
+  showBack = false,
+  onBack,
+  onOpenTips,
+  rightAction,
+}) => {
+  const { colors, isDark, toggleTheme } = useTheme();
+
   return (
-    <View style={styles.header}>
-      <View style={styles.branding}>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoIcon}>🍳</Text>
-        </View>
-        <View style={styles.titleContainer}>
-          <View style={styles.titleRow}>
-            <Text style={styles.titleText}>Luto</Text>
-            <Text style={styles.titleHighlight}>Ta</Text>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>₱50–₱80</Text>
-            </View>
+    <View
+      style={[
+        styles.header,
+        {
+          backgroundColor: colors.surface,
+          borderBottomColor: colors.border,
+        },
+      ]}
+    >
+      <View style={styles.leftGroup}>
+        {showBack ? (
+          <TouchableOpacity
+            style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt }]}
+            onPress={onBack}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </TouchableOpacity>
+        ) : (
+          <View style={[styles.brandMark, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="restaurant" size={18} color={colors.primary} />
           </View>
-          <Text style={styles.subtitleText}>Budget Filipino Recipes for Dormers</Text>
+        )}
+        <View style={{ flex: 1 }}>
+          <Text
+            style={[
+              styles.title,
+              { color: colors.text, fontFamily: FONTS.serif },
+            ]}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {!!subtitle && (
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          )}
         </View>
       </View>
 
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.tipButton}
-          onPress={onOpenTips}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.tipIcon}>💡</Text>
-          <Text style={styles.tipButtonText}>Tips</Text>
-        </TouchableOpacity>
+      <View style={styles.rightGroup}>
+        {onOpenTips && (
+          <TouchableOpacity
+            style={[styles.iconBtn, { backgroundColor: colors.oliveSoft }]}
+            onPress={onOpenTips}
+            accessibilityLabel="Dorm Cooking Tips"
+          >
+            <Ionicons name="bulb-outline" size={19} color={colors.olive} />
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
-          style={styles.aboutButton}
-          onPress={onOpenAbout}
-          activeOpacity={0.7}
+          style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt }]}
+          onPress={toggleTheme}
+          accessibilityLabel="Toggle Dark Mode"
         >
-          <Text style={styles.aboutIcon}>ℹ️</Text>
+          <Ionicons
+            name={isDark ? 'sunny-outline' : 'moon-outline'}
+            size={18}
+            color={colors.text}
+          />
         </TouchableOpacity>
+
+        {rightAction}
       </View>
     </View>
   );
@@ -44,107 +87,45 @@ export const Header = ({ onOpenTips, onOpenAbout }) => {
 
 const styles = StyleSheet.create({
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 10,
   },
-  branding: {
+  leftGroup: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
     flex: 1,
   },
-  logoBadge: {
-    width: 44,
-    height: 44,
+  brandMark: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    backgroundColor: '#FFF4E5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
-    borderWidth: 1.5,
-    borderColor: '#FFE0B2',
   },
-  logoIcon: {
-    fontSize: 24,
-  },
-  titleContainer: {
-    justifyContent: 'center',
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  titleText: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#1E293B',
-    letterSpacing: -0.5,
-  },
-  titleHighlight: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#EA580C', // Philippine warm terracotta/orange
-    letterSpacing: -0.5,
-  },
-  badge: {
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginLeft: 8,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-  },
-  badgeText: {
-    fontSize: 10,
+  title: {
+    fontSize: 20,
     fontWeight: '700',
-    color: '#15803D',
   },
-  subtitleText: {
+  subtitle: {
     fontSize: 12,
-    color: '#64748B',
-    fontWeight: '500',
+    marginTop: 1,
   },
-  actions: {
+  rightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  tipButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  tipIcon: {
-    fontSize: 13,
-    marginRight: 4,
-  },
-  tipButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#92400E',
-  },
-  aboutButton: {
-    backgroundColor: '#F1F5F9',
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  aboutIcon: {
-    fontSize: 14,
-  },
 });
-

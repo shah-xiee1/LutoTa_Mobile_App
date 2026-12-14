@@ -1,231 +1,226 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  updateProfile as updateFirebaseAuthProfile,
+  sendPasswordResetEmail,
+} from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { auth } from '../services/firebase';
+import {
+  upsertUserProfile,
+  subscribeUserProfile,
+} from '../services/firestoreService';
 
-const AUTH_STORAGE_KEY = '@lutota_auth_user';
-const REGISTERED_USERS_KEY = '@lutota_registered_users';
+const GUEST_STORAGE_KEY = '@lutota_guest_mode';
 
-// Client-side secure deterministic hashing for stored credentials
-const hashPassword = (password) => {
-  let hash = 0;
-  const str = String(password || '');
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0;
+function mapAuthError(err) {
+  const code = err?.code || '';
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password should be at least 6 characters.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. Please try again.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed':
+      return 'Network connection error. Please check your internet.';
+    case 'auth/operation-not-allowed':
+    case 'auth/configuration-not-found':
+      return 'Firebase Authentication (Email/Password) is not enabled yet in Firebase Console. Open Authentication → Get Started → Enable Email/Password for lutota-cookbook-app.';
+    default:
+      return err?.message || 'Authentication failed. Please try again.';
   }
-  return `lutota_sec_${Math.abs(hash)}_${str.length}`;
-};
-
-// Default seed demo account for instructors / evaluators
-const DEFAULT_DEMO_USER = {
-  name: 'Student Chef',
-  email: 'student@dorm.ph',
-  passwordHash: hashPassword('student123'),
-  dormLocation: 'Campus Boarding House',
-  dailyBudget: 70,
-  defaultCookware: '1 burner',
-  mealsCookedCount: 5,
-  createdAt: '2026-01-01T00:00:00.000Z',
-};
+}
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null); // null = not logged in
+  const [firebaseUser, setFirebaseUser] = useState(null);
+  const [profile, setProfile] = useState(null);
   const [isGuest, setIsGuest] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
 
   useEffect(() => {
-    loadStoredUser();
+    let unsubProfile = () => {};
+
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      unsubProfile();
+      setFirebaseUser(fbUser);
+
+      if (fbUser) {
+        setIsGuest(false);
+        await AsyncStorage.removeItem(GUEST_STORAGE_KEY).catch(() => {});
+
+        const baseProfile = {
+          uid: fbUser.uid,
+          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Home Chef',
+          email: fbUser.email || '',
+          dormLocation: 'Campus Boarding House',
+          dailyBudget: 75,
+          defaultCookware: '1 burner',
+          mealsCookedCount: 0,
+          bio: 'Cooking warm, budget-friendly meals one recipe at a time.',
+          avatarUrl: fbUser.photoURL || null,
+        };
+        setProfile(baseProfile);
+
+        unsubProfile = subscribeUserProfile(
+          fbUser.uid,
+          (remote) => {
+            if (remote) {
+              setProfile((prev) => ({ ...baseProfile, ...prev, ...remote }));
+            } else {
+              // Ensure user document exists on first sign-in
+              upsertUserProfile(fbUser.uid, {
+                ...baseProfile,
+                createdAt: new Date().toISOString(),
+              }).catch(() => {});
+            }
+          },
+          () => {}
+        );
+        setLoading(false);
+      } else {
+        setProfile(null);
+        try {
+          const guestFlag = await AsyncStorage.getItem(GUEST_STORAGE_KEY);
+          setIsGuest(guestFlag === 'true');
+        } catch {
+          setIsGuest(false);
+        }
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      unsubProfile();
+      unsubAuth();
+    };
   }, []);
 
-  const loadStoredUser = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
-      if (stored) {
-        setUser(JSON.parse(stored));
-      }
-    } catch (e) {
-      console.warn('Failed to load user auth', e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getRegisteredUsers = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(REGISTERED_USERS_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-      // Seed default demo user if list is empty
-      const initialList = [DEFAULT_DEMO_USER];
-      await AsyncStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(initialList));
-      return initialList;
-    } catch (e) {
-      console.warn('Failed to load registered users', e);
-      return [DEFAULT_DEMO_USER];
-    }
-  };
-
-  const saveRegisteredUsers = async (usersList) => {
-    try {
-      await AsyncStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(usersList));
-    } catch (e) {
-      console.warn('Failed to save registered users', e);
-    }
-  };
-
   const login = async (email, password) => {
+    setAuthError(null);
     try {
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanPass = String(password || '');
-
-      const registeredUsers = await getRegisteredUsers();
-      const existingUser = registeredUsers.find(
-        (u) => u.email.toLowerCase() === cleanEmail
-      );
-
-      if (!existingUser) {
-        return {
-          success: false,
-          error: 'No account found with this email. Please sign up first.',
-        };
-      }
-
-      if (existingUser.passwordHash !== hashPassword(cleanPass)) {
-        return {
-          success: false,
-          error: 'Incorrect password. Please double check and try again.',
-        };
-      }
-
-      const userData = {
-        name: existingUser.name,
-        email: existingUser.email,
-        dormLocation: existingUser.dormLocation || 'Campus Boarding House',
-        dailyBudget: Number(existingUser.dailyBudget) || 70,
-        defaultCookware: existingUser.defaultCookware || '1 burner',
-        mealsCookedCount: Number(existingUser.mealsCookedCount) || 5,
-        createdAt: existingUser.createdAt || new Date().toISOString(),
-      };
-
-      setUser(userData);
+      const cleanEmail = (email || '').trim().toLowerCase();
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
       setIsGuest(false);
-      await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(userData));
-      return { success: true };
-    } catch (err) {
-      return { success: false, error: 'Login failed. Please try again.' };
+      return { success: true, user: cred.user };
+    } catch (e) {
+      const msg = mapAuthError(e);
+      setAuthError(msg);
+      return { success: false, error: msg };
     }
   };
 
-  const signup = async ({ name, email, dormLocation, dailyBudget, password }) => {
+  const signup = async ({ name, email, password, dormLocation, dailyBudget }) => {
+    setAuthError(null);
     try {
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanPass = String(password || '');
+      const cleanEmail = (email || '').trim().toLowerCase();
+      const cleanName = (name || '').trim() || 'Home Chef';
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
 
-      const registeredUsers = await getRegisteredUsers();
-      const isDuplicate = registeredUsers.some(
-        (u) => u.email.toLowerCase() === cleanEmail
-      );
+      await updateFirebaseAuthProfile(cred.user, {
+        displayName: cleanName,
+      });
 
-      if (isDuplicate) {
-        return {
-          success: false,
-          error: 'An account with this email already exists. Please log in instead.',
-        };
-      }
-
-      const newUserEntry = {
-        name: name.trim() || 'Student Chef',
+      const userDoc = {
+        uid: cred.user.uid,
+        name: cleanName,
         email: cleanEmail,
-        passwordHash: hashPassword(cleanPass),
-        dormLocation: dormLocation.trim() || 'Campus Boarding House',
-        dailyBudget: Number(dailyBudget) || 70,
+        dormLocation: (dormLocation || '').trim() || 'Campus Boarding House',
+        dailyBudget: Number(dailyBudget) || 75,
         defaultCookware: '1 burner',
         mealsCookedCount: 0,
+        bio: 'Building my personal LutoTa digital cookbook.',
+        avatarUrl: null,
+        pantry: ['rice', 'egg', 'garlic', 'onion', 'soy_sauce', 'vinegar', 'cooking_oil'],
         createdAt: new Date().toISOString(),
       };
 
-      const updatedUsersList = [...registeredUsers, newUserEntry];
-      await saveRegisteredUsers(updatedUsersList);
-
-      const sessionUserData = {
-        name: newUserEntry.name,
-        email: newUserEntry.email,
-        dormLocation: newUserEntry.dormLocation,
-        dailyBudget: newUserEntry.dailyBudget,
-        defaultCookware: newUserEntry.defaultCookware,
-        mealsCookedCount: newUserEntry.mealsCookedCount,
-        createdAt: newUserEntry.createdAt,
-      };
-
-      setUser(sessionUserData);
+      await upsertUserProfile(cred.user.uid, userDoc);
+      setProfile(userDoc);
       setIsGuest(false);
-      await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(sessionUserData));
-      return { success: true };
-    } catch (err) {
-      return { success: false, error: 'Registration failed. Please try again.' };
+      return { success: true, user: cred.user };
+    } catch (e) {
+      const msg = mapAuthError(e);
+      setAuthError(msg);
+      return { success: false, error: msg };
     }
   };
 
-  const continueAsGuest = () => {
-    setIsGuest(true);
-  };
-
-  const resetGuest = () => {
-    setIsGuest(false);
+  const resetPassword = async (email) => {
+    try {
+      const cleanEmail = (email || '').trim().toLowerCase();
+      if (!cleanEmail) return { success: false, error: 'Please enter your email first.' };
+      await sendPasswordResetEmail(auth, cleanEmail);
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: mapAuthError(e) };
+    }
   };
 
   const logout = async () => {
-    setUser(null);
+    await signOut(auth);
+    await AsyncStorage.removeItem(GUEST_STORAGE_KEY).catch(() => {});
     setIsGuest(false);
-    await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+    setProfile(null);
+  };
+
+  const continueAsGuest = async () => {
+    setIsGuest(true);
+    await AsyncStorage.setItem(GUEST_STORAGE_KEY, 'true').catch(() => {});
+  };
+
+  const resetGuest = async () => {
+    setIsGuest(false);
+    await AsyncStorage.removeItem(GUEST_STORAGE_KEY).catch(() => {});
   };
 
   const updateProfile = async (updates) => {
-    if (!user) return;
-    const updated = { ...user, ...updates };
-    setUser(updated);
-    await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
+    if (!firebaseUser) return;
+    setProfile((prev) => ({ ...(prev || {}), ...updates }));
 
-    // Also update in registeredUsers collection if email matches
-    try {
-      const registeredUsers = await getRegisteredUsers();
-      const updatedList = registeredUsers.map((u) => {
-        if (u.email.toLowerCase() === user.email.toLowerCase()) {
-          return { ...u, ...updates };
-        }
-        return u;
-      });
-      await saveRegisteredUsers(updatedList);
-    } catch (e) {
-      console.warn('Failed to update user in registered users list', e);
+    if (updates.name || updates.avatarUrl) {
+      await updateFirebaseAuthProfile(firebaseUser, {
+        ...(updates.name ? { displayName: updates.name } : {}),
+        ...(updates.avatarUrl ? { photoURL: updates.avatarUrl } : {}),
+      }).catch(() => {});
     }
+
+    await upsertUserProfile(firebaseUser.uid, updates);
   };
 
   const recordMealCooked = async () => {
-    const currentCount = Number(user?.mealsCookedCount || 5);
-    const newCount = currentCount + 1;
-    await updateProfile({ mealsCookedCount: newCount });
-    return newCount;
+    if (!firebaseUser || !profile) return;
+    const nextCount = (Number(profile.mealsCookedCount) || 0) + 1;
+    await updateProfile({ mealsCookedCount: nextCount });
   };
 
   return (
     <AuthContext.Provider
       value={{
-        user,
+        user: profile,
+        firebaseUser,
+        isAuthenticated: Boolean(firebaseUser),
         isGuest,
-        setIsGuest,
-        resetGuest,
         loading,
+        authError,
         login,
         signup,
-        continueAsGuest,
+        resetPassword,
         logout,
+        continueAsGuest,
+        resetGuest,
         updateProfile,
         recordMealCooked,
       }}
@@ -236,4 +231,3 @@ export const AuthProvider = ({ children }) => {
 };
 
 export const useAuth = () => useContext(AuthContext);
-

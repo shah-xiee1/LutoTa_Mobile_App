@@ -6,31 +6,35 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
-  StatusBar,
+  ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { FONTS, cardShadow } from '../theme/theme';
 
 export const LoginScreen = ({ onNavigateSignup }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const { login, continueAsGuest } = useAuth();
+  const { login, resetPassword, continueAsGuest } = useAuth();
+  const { colors } = useTheme();
 
   const handleLogin = async () => {
     const cleanEmail = email.trim();
     if (!cleanEmail) {
-      setErrorMsg('Please enter your student email.');
+      setErrorMsg('Please enter your email address.');
       return;
     }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(cleanEmail)) {
-      setErrorMsg('Please enter a valid email format (e.g. student@dorm.ph).');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Please enter a valid email address.');
       return;
     }
     if (!password) {
@@ -39,158 +43,162 @@ export const LoginScreen = ({ onNavigateSignup }) => {
     }
 
     setErrorMsg('');
+    setInfoMsg('');
     setIsLoggingIn(true);
     const result = await login(cleanEmail, password);
     setIsLoggingIn(false);
 
     if (result && !result.success) {
-      setErrorMsg(result.error || 'Invalid email or password. Please try again.');
+      setErrorMsg(result.error || 'Could not sign in.');
     }
   };
 
-  const handleDemoLogin = async () => {
+  const handleForgotPassword = async () => {
     setErrorMsg('');
-    setIsLoggingIn(true);
-    setEmail('student@dorm.ph');
-    setPassword('student123');
-    const result = await login('student@dorm.ph', 'student123');
-    setIsLoggingIn(false);
-
-    if (result && !result.success) {
-      setErrorMsg(result.error || 'Demo login failed.');
+    setInfoMsg('');
+    const res = await resetPassword(email);
+    if (res.success) {
+      setInfoMsg('Password reset link sent! Check your email inbox.');
+    } else {
+      setErrorMsg(res.error);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeContainer}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          style={styles.scrollBody}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Logo & Header */}
-          <View style={styles.headerBox}>
-            <View style={styles.logoCircle}>
-              <Text style={styles.logoEmoji}>🍲</Text>
+          <View style={styles.brandHeader}>
+            <View style={[styles.logoBadge, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name="restaurant" size={30} color={colors.primary} />
             </View>
-            <Text style={styles.brandTitle}>LutoTa</Text>
-            <Text style={styles.brandTagline}>Budget meals for your dorm</Text>
+            <Text style={[styles.brandTitle, { color: colors.text, fontFamily: FONTS.serif }]}>
+              LutoTa Cookbook
+            </Text>
+            <Text style={[styles.brandTag, { color: colors.textSecondary }]}>
+              Warm home cooking & budget-friendly recipes
+            </Text>
           </View>
 
-          {/* Welcome Card */}
-          <View style={styles.formCard}>
-            <Text style={styles.cardTitle}>Welcome back, Dormer! 👋</Text>
-            <Text style={styles.cardSubtitle}>
-              Log in to sync your budget & saved recipes
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                ...cardShadow(colors, 4),
+              },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: colors.text, fontFamily: FONTS.serif }]}>
+              Welcome Back
+            </Text>
+            <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
+              Sign in to sync your favorites, personal recipes, meal plans, and shopping list.
             </Text>
 
-            {errorMsg ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
+            {!!errorMsg && (
+              <View style={[styles.alertBox, { backgroundColor: colors.dangerSoft, borderColor: colors.danger }]}>
+                <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                <Text style={[styles.alertText, { color: colors.danger }]}>{errorMsg}</Text>
               </View>
-            ) : null}
+            )}
 
-            {/* Email Field */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Student Email</Text>
-              <View style={styles.inputRow}>
-                <Text style={styles.inputIcon}>✉️</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="e.g. student@university.edu.ph"
-                  placeholderTextColor="#A8A29E"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  value={email}
-                  onChangeText={(val) => {
-                    setEmail(val);
-                    setErrorMsg('');
-                  }}
-                />
+            {!!infoMsg && (
+              <View style={[styles.alertBox, { backgroundColor: colors.oliveSoft, borderColor: colors.olive }]}>
+                <Ionicons name="checkmark-circle" size={18} color={colors.olive} />
+                <Text style={[styles.alertText, { color: colors.olive }]}>{infoMsg}</Text>
               </View>
+            )}
+
+            <Text style={[styles.label, { color: colors.text }]}>Email Address</Text>
+            <View style={[styles.inputWrap, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+              <Ionicons name="mail-outline" size={18} color={colors.textMuted} />
+              <TextInput
+                style={[styles.input, { color: colors.text }]}
+                placeholder="chef@lutota.ph"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={email}
+                onChangeText={setEmail}
+              />
             </View>
 
-            {/* Password Field */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Password</Text>
-              <View style={styles.inputRow}>
-                <Text style={styles.inputIcon}>🔒</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Enter your password"
-                  placeholderTextColor="#A8A29E"
-                  secureTextEntry={!showPassword}
-                  value={password}
-                  onChangeText={(val) => {
-                    setPassword(val);
-                    setErrorMsg('');
-                  }}
+            <View style={styles.pwLabelRow}>
+              <Text style={[styles.label, { color: colors.text }]}>Password</Text>
+              <TouchableOpacity onPress={handleForgotPassword}>
+                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>
+                  Forgot password?
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={[styles.inputWrap, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+              <Ionicons name="lock-closed-outline" size={18} color={colors.textMuted} />
+              <TextInput
+                style={[styles.input, { color: colors.text }]}
+                placeholder="Enter your password"
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+              />
+              <TouchableOpacity onPress={() => setShowPassword((s) => !s)}>
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={19}
+                  color={colors.textMuted}
                 />
-                <TouchableOpacity
-                  style={styles.eyeBtn}
-                  onPress={() => setShowPassword(!showPassword)}
-                >
-                  <Text style={styles.eyeIcon}>
-                    {showPassword ? '👁️' : '🙈'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              </TouchableOpacity>
             </View>
 
-            {/* Login Button */}
             <TouchableOpacity
-              style={[styles.loginBtn, isLoggingIn && { opacity: 0.7 }]}
+              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
               onPress={handleLogin}
               disabled={isLoggingIn}
               activeOpacity={0.85}
             >
-              <Text style={styles.loginBtnText}>
-                {isLoggingIn ? 'Logging in...' : 'Log In'}
-              </Text>
+              {isLoggingIn ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryBtnText}>Sign In</Text>
+              )}
             </TouchableOpacity>
 
-            {/* Demo Quick Button for Instructor / Tester */}
-            <TouchableOpacity
-              style={styles.demoBtn}
-              onPress={handleDemoLogin}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.demoBtnText}>
-                ⚡ One-Tap Demo Login (For Testing)
-              </Text>
-            </TouchableOpacity>
+            <View style={styles.dividerRow}>
+              <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+              <Text style={[styles.dividerText, { color: colors.textMuted }]}>OR</Text>
+              <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+            </View>
 
-            {/* Guest Exploration Option */}
             <TouchableOpacity
-              style={styles.guestBtn}
+              style={[styles.secondaryBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
               onPress={continueAsGuest}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
             >
-              <Text style={styles.guestBtnText}>
-                Continue as Guest (Explore App) →
+              <Ionicons name="compass-outline" size={18} color={colors.text} />
+              <Text style={[styles.secondaryBtnText, { color: colors.text }]}>
+                Browse Cookbook as Guest
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Footer Sign Up Link */}
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>Don't have an account yet? </Text>
-            <TouchableOpacity onPress={onNavigateSignup}>
-              <Text style={styles.signupLink}>Create Account</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Privacy Note */}
-          <View style={styles.privacyNoteBox}>
-            <Text style={styles.privacyNoteText}>
-              🔒 Compliant with RA 10173 (Data Privacy Act of 2012). Your budget
-              and recipes stay safe on your device.
+            <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
+              New to LutoTa?{' '}
             </Text>
+            <TouchableOpacity onPress={onNavigateSignup}>
+              <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '800' }}>
+                Create an Account
+              </Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -199,186 +207,70 @@ export const LoginScreen = ({ onNavigateSignup }) => {
 };
 
 const styles = StyleSheet.create({
-  safeContainer: {
-    flex: 1,
-    backgroundColor: '#FAFAF9',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
-  },
-  scrollBody: {
-    flex: 1,
-  },
+  safe: { flex: 1 },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 30,
+    flexGrow: 1,
     justifyContent: 'center',
-  },
-  headerBox: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  logoCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#FFF7ED',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FED7AA',
-    marginBottom: 8,
-  },
-  logoEmoji: {
-    fontSize: 34,
-  },
-  brandTitle: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#FF6B00',
-    letterSpacing: -0.5,
-  },
-  brandTagline: {
-    fontSize: 12,
-    color: '#78716C',
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  formCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
     padding: 20,
-    borderWidth: 1,
-    borderColor: '#E7E5E4',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
+    maxWidth: 460,
+    width: '100%',
+    alignSelf: 'center',
   },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#1C1917',
+  brandHeader: { alignItems: 'center', marginBottom: 22 },
+  logoBadge: {
+    width: 66,
+    height: 66,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
   },
-  cardSubtitle: {
-    fontSize: 12,
-    color: '#78716C',
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  errorBox: {
-    backgroundColor: '#FEE2E2',
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#FECDD3',
-  },
-  errorText: {
-    fontSize: 12,
-    color: '#B91C1C',
-    fontWeight: '600',
-  },
-  fieldGroup: {
-    marginBottom: 14,
-  },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#44403C',
-    marginBottom: 6,
-  },
-  inputRow: {
+  brandTitle: { fontSize: 28, fontWeight: '700' },
+  brandTag: { fontSize: 13, marginTop: 4, textAlign: 'center' },
+  card: { borderRadius: 24, borderWidth: 1, padding: 22 },
+  cardTitle: { fontSize: 22, fontWeight: '700' },
+  cardSub: { fontSize: 13, lineHeight: 19, marginTop: 4, marginBottom: 16 },
+  alertBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FAFAF9',
+    gap: 8,
+    padding: 11,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#E7E5E4',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderWidth: 1,
+    marginBottom: 14,
   },
-  inputIcon: {
-    fontSize: 14,
-    marginRight: 8,
+  alertText: { fontSize: 12, fontWeight: '700', flex: 1 },
+  label: { fontSize: 12, fontWeight: '800', marginBottom: 6 },
+  pwLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    marginBottom: 14,
   },
-  textInput: {
-    flex: 1,
-    fontSize: 13,
-    color: '#1C1917',
-    padding: 0,
-  },
-  eyeBtn: {
-    padding: 4,
-  },
-  eyeIcon: {
-    fontSize: 14,
-  },
-  loginBtn: {
-    backgroundColor: '#FF6B00',
+  input: { flex: 1, paddingVertical: 12, fontSize: 15 },
+  primaryBtn: {
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
-    marginTop: 6,
-    shadowColor: '#FF6B00',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  loginBtnText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  demoBtn: {
-    backgroundColor: '#FFF7ED',
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: '#FFEDD5',
-  },
-  demoBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#EA580C',
-  },
-  guestBtn: {
-    paddingVertical: 10,
-    alignItems: 'center',
     marginTop: 4,
   },
-  guestBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#78716C',
-  },
-  footerRow: {
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 16, gap: 10 },
+  dividerLine: { flex: 1, height: 1 },
+  dividerText: { fontSize: 11, fontWeight: '800' },
+  secondaryBtn: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 20,
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 13,
   },
-  footerText: {
-    fontSize: 13,
-    color: '#78716C',
-  },
-  signupLink: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FF6B00',
-  },
-  privacyNoteBox: {
-    marginTop: 20,
-    paddingHorizontal: 10,
-  },
-  privacyNoteText: {
-    fontSize: 10,
-    color: '#A8A29E',
-    textAlign: 'center',
-    lineHeight: 14,
-  },
+  secondaryBtnText: { fontSize: 14, fontWeight: '700' },
+  footerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
 });
-

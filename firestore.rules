@@ -1,0 +1,83 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Curated & user-created recipes
+    match /recipes/{recipeId} {
+      allow read: if resource.data.isPublic == true || isOwner(resource.data.authorId);
+      allow create: if isSignedIn()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && (
+          request.resource.data.authorId == request.auth.uid ||
+          (
+            !exists(/databases/$(database)/documents/recipes/$(recipeId))
+            && request.resource.data.isCurated == true
+            && request.resource.data.isPublic == true
+            && request.resource.data.authorId == 'lutota-official'
+          )
+        );
+      allow update: if (
+          isOwner(resource.data.authorId)
+          && request.resource.data.authorId == resource.data.authorId
+        ) || (
+          isSignedIn()
+          && resource.data.isCurated == true
+          && resource.data.authorId == 'lutota-official'
+          && request.resource.data.isCurated == true
+          && request.resource.data.isPublic == true
+          && request.resource.data.authorId == 'lutota-official'
+          && request.resource.data.curatedVersion == 3
+          && (!('curatedVersion' in resource.data) || resource.data.curatedVersion != 3)
+        );
+      allow delete: if isOwner(resource.data.authorId);
+
+      // Community reviews & ratings on public recipes
+      match /reviews/{reviewId} {
+        allow read: if true;
+        allow create: if isSignedIn()
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5;
+        allow update: if isOwner(resource.data.userId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isOwner(resource.data.userId);
+      }
+    }
+
+    // Private per-user data: profile, preferences, pantry, favorites, collections, shopping list, meal plans
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /favorites/{recipeId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /collections/{collectionId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /shoppingList/{itemId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /mealPlans/{planId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /recentlyViewed/{recipeId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+  }
+}
+

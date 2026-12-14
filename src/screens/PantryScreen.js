@@ -7,319 +7,208 @@ import {
   TouchableOpacity,
   TextInput,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { PANTRY_INGREDIENTS } from '../data/ingredients';
+import { useCookbook } from '../context/CookbookContext';
+import { useTheme, useResponsive } from '../context/ThemeContext';
+import { Header } from '../components/Header';
+import { FONTS, cardShadow } from '../theme/theme';
 
-export const PantryScreen = ({
-  userPantry,
-  setUserPantry,
-  onFindRecipes,
-  onGoBack,
-}) => {
+export const PantryScreen = ({ onFindRecipes, onGoBack, onOpenTips }) => {
+  const { userPantry, updatePantry } = useCookbook();
+  const { colors } = useTheme();
+  const { contentMaxWidth, horizontalPad } = useResponsive();
   const [search, setSearch] = useState('');
 
   const toggleIngredient = (id) => {
     if (userPantry.includes(id)) {
-      setUserPantry(userPantry.filter((item) => item !== id));
+      updatePantry(userPantry.filter((item) => item !== id));
     } else {
-      setUserPantry([...userPantry, id]);
+      updatePantry([...userPantry, id]);
     }
   };
 
   const filtered = useMemo(() => {
     if (!search.trim()) return PANTRY_INGREDIENTS;
     const q = search.toLowerCase();
-    return PANTRY_INGREDIENTS.filter((item) =>
-      item.name.toLowerCase().includes(q)
-    );
+    return PANTRY_INGREDIENTS.filter((item) => item.name.toLowerCase().includes(q));
   }, [search]);
 
   return (
-    <View style={styles.container}>
-      {/* Top Header */}
-      <View style={styles.topHeader}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={onGoBack}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.topHeaderTitle}>What's in your pantry?</Text>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoBadgeText}>LutoTa</Text>
-        </View>
-      </View>
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <Header
+        title="Pantry Mode"
+        subtitle="Anong meron ka? Match recipes to your shelf"
+        showBack={Boolean(onGoBack)}
+        onBack={onGoBack}
+        onOpenTips={onOpenTips}
+      />
 
       <ScrollView
-        style={styles.scrollBody}
-        contentContainerStyle={styles.scrollContent}
+        style={{ flex: 1 }}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingHorizontal: horizontalPad,
+            maxWidth: contentMaxWidth,
+            alignSelf: 'center',
+            width: '100%',
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Search Bar */}
-        <View style={styles.searchBar}>
-          <Text style={styles.searchIcon}>🔍</Text>
+        <View
+          style={[
+            styles.searchBar,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
           <TextInput
-            style={styles.searchInput}
-            placeholder="Search ingredients (e.g. egg, garlic)..."
-            placeholderTextColor="#94A3B8"
+            style={[styles.searchInput, { color: colors.text }]}
+            placeholder="Search ingredients (e.g. egg, garlic, tofu)..."
+            placeholderTextColor={colors.textMuted}
             value={search}
             onChangeText={setSearch}
           />
           {search.length > 0 && (
             <TouchableOpacity onPress={() => setSearch('')}>
-              <Text style={styles.clearSearch}>✕</Text>
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           )}
         </View>
 
-        {/* Section Title & Subtitle */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Select your ingredients</Text>
-          <Text style={styles.sectionSubtitle}>
-            Tap to select • <Text style={{ color: '#FF6B00', fontWeight: '700' }}>Orange = selected</Text>
-          </Text>
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            style={[styles.helperChip, { backgroundColor: colors.oliveSoft }]}
+            onPress={() =>
+              updatePantry([
+                'rice',
+                'egg',
+                'garlic',
+                'onion',
+                'soy_sauce',
+                'vinegar',
+                'cooking_oil',
+                'salt',
+              ])
+            }
+          >
+            <Text style={{ color: colors.olive, fontWeight: '800', fontSize: 12 }}>
+              Select Dorm Staples
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.helperChip, { backgroundColor: colors.surfaceAlt }]}
+            onPress={() => updatePantry([])}
+          >
+            <Text style={{ color: colors.textSecondary, fontWeight: '700', fontSize: 12 }}>
+              Clear All
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {/* 2-Column Pill Chip Grid */}
-        <View style={styles.pantryGrid}>
+        <View style={styles.grid}>
           {filtered.map((item) => {
-            const isSelected = userPantry.includes(item.id);
+            const selected = userPantry.includes(item.id);
             return (
               <TouchableOpacity
                 key={item.id}
                 style={[
-                  styles.ingredientPill,
-                  isSelected && styles.ingredientPillSelected,
+                  styles.pill,
+                  {
+                    backgroundColor: selected ? colors.primary : colors.surface,
+                    borderColor: selected ? colors.primary : colors.border,
+                    ...cardShadow(colors, 1),
+                  },
                 ]}
                 onPress={() => toggleIngredient(item.id)}
-                activeOpacity={0.8}
+                activeOpacity={0.82}
               >
-                <Text style={styles.pillEmoji}>{item.emoji}</Text>
-                <Text
-                  style={[
-                    styles.pillName,
-                    isSelected && styles.pillNameSelected,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {item.name}
-                </Text>
+                <Text style={{ fontSize: 18 }}>{item.emoji}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      color: selected ? '#FFFFFF' : colors.text,
+                      fontWeight: '700',
+                      fontSize: 13,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {item.name}
+                  </Text>
+                  <Text
+                    style={{
+                      color: selected ? 'rgba(255,255,255,0.8)' : colors.textMuted,
+                      fontSize: 11,
+                    }}
+                  >
+                    ~₱{item.estPrice}
+                  </Text>
+                </View>
+                <Ionicons
+                  name={selected ? 'checkmark-circle' : 'add-circle-outline'}
+                  size={18}
+                  color={selected ? '#FFFFFF' : colors.textMuted}
+                />
               </TouchableOpacity>
             );
           })}
         </View>
 
-        {/* Quick Helper presets */}
-        <View style={styles.presetsBox}>
-          <TouchableOpacity
-            style={styles.presetLink}
-            onPress={() => {
-              const staples = ['rice', 'egg', 'garlic', 'onion', 'soy_sauce', 'vinegar', 'cooking_oil', 'salt'];
-              setUserPantry(staples);
-            }}
-          >
-            <Text style={styles.presetLinkText}>+ Select Common Dorm Staples</Text>
-          </TouchableOpacity>
-          {userPantry.length > 0 && (
-            <TouchableOpacity
-              style={styles.presetLink}
-              onPress={() => setUserPantry([])}
-            >
-              <Text style={[styles.presetLinkText, { color: '#DC2626' }]}>Clear All</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Bottom spacing so content doesn't hide under button */}
-        <View style={{ height: 100 }} />
-      </ScrollView>
-
-      {/* Floating Bottom Orange Button */}
-      <View style={styles.floatingButtonContainer}>
         <TouchableOpacity
-          style={[
-            styles.findRecipesBtn,
-            userPantry.length === 0 && styles.findRecipesBtnDisabled,
-          ]}
+          style={[styles.findBtn, { backgroundColor: colors.olive }]}
           onPress={onFindRecipes}
-          activeOpacity={0.85}
+          activeOpacity={0.88}
         >
-          <Text style={styles.findRecipesBtnText}>
-            Find Recipes ({userPantry.length} selected) →
+          <Ionicons name="sparkles" size={18} color="#FFFFFF" />
+          <Text style={[styles.findBtnText, { fontFamily: FONTS.sans }]}>
+            Match Recipes ({userPantry.length} Selected)
           </Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FAFAF9',
-  },
-  topHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F5F5F4',
-  },
-  backBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backIcon: {
-    fontSize: 20,
-    color: '#1C1917',
-    fontWeight: '700',
-  },
-  topHeaderTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1C1917',
-  },
-  logoBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: '#FFF7ED',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#FFEDD5',
-  },
-  logoBadgeText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#FF6B00',
-  },
-  scrollBody: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 16,
-  },
+  root: { flex: 1 },
+  content: { paddingTop: 14, paddingBottom: 38 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    gap: 8,
+    borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#E7E5E4',
-    marginBottom: 16,
+    marginBottom: 12,
   },
-  searchIcon: {
-    fontSize: 14,
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: '#1C1917',
-    padding: 0,
-  },
-  clearSearch: {
-    fontSize: 14,
-    color: '#A8A29E',
-    paddingHorizontal: 4,
-  },
-  sectionHeader: {
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#1C1917',
-  },
-  sectionSubtitle: {
-    fontSize: 12,
-    color: '#78716C',
-    marginTop: 2,
-  },
-  pantryGrid: {
+  searchInput: { flex: 1, paddingVertical: 11, fontSize: 14 },
+  actionRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  helperChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'space-between',
     gap: 10,
-    justifyContent: 'space-between',
   },
-  ingredientPill: {
-    width: '48%',
+  pill: {
+    width: '48.5%',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    gap: 8,
+    borderWidth: 1,
     borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1.5,
-    borderColor: '#E7E5E4',
+    padding: 11,
   },
-  ingredientPillSelected: {
-    backgroundColor: '#FF6B00',
-    borderColor: '#FF6B00',
-  },
-  pillEmoji: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-  pillName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#44403C',
-    flex: 1,
-  },
-  pillNameSelected: {
-    color: '#FFFFFF',
-  },
-  presetsBox: {
+  findBtn: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 18,
-    paddingHorizontal: 4,
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 16,
+    paddingVertical: 15,
+    marginTop: 22,
   },
-  presetLink: {
-    paddingVertical: 4,
-  },
-  presetLinkText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FF6B00',
-  },
-  floatingButtonContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 16,
-    backgroundColor: 'rgba(250, 250, 249, 0.95)',
-    borderTopWidth: 1,
-    borderTopColor: '#E7E5E4',
-  },
-  findRecipesBtn: {
-    backgroundColor: '#FF6B00',
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-    shadowColor: '#FF6B00',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  findRecipesBtnDisabled: {
-    backgroundColor: '#CBD5E1',
-    shadowOpacity: 0,
-  },
-  findRecipesBtnText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
+  findBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });

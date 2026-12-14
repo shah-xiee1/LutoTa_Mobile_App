@@ -6,47 +6,50 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
-  Platform,
-  StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../context/ThemeContext';
+import { FONTS, cardShadow } from '../theme/theme';
 
 export const DormTipsModal = ({ visible, onClose }) => {
+  const { colors } = useTheme();
+
   const TIPS = [
     {
-      icon: '🔥',
+      icon: 'flame-outline',
       title: 'Single-Burner Cooking Strategy',
       points: [
-        'Cook your rice first in the rice cooker or single pot, then cover with a towel to keep warm while cooking your ulam.',
-        'Cook aromatics (garlic/onion) right in the oil of the canned goods (like sardines or tuna) to save cooking oil.',
-        'One-pot dishes (Sopas, Miswa, Monggo, Lugaw) save cooking gas, electricity, and water for dishwashing.',
+        'Cook rice first in your rice cooker or single pot, then wrap with a clean towel to keep warm while preparing your ulam.',
+        'Sauté garlic and onions in the oil from canned goods (like sardines or tuna) to stretch your cooking oil.',
+        'One-pot meals (Sopas, Miswa, Monggo) save cooking gas, electricity, and dishwashing time.',
       ],
     },
     {
-      icon: '🏪',
+      icon: 'storefront-outline',
       title: 'Sari-Sari Store & Palengke Hacks',
       points: [
-        'Buy produce "patingi-tingi" (e.g. 1 onion ₱5-₱8, 2 eggs ₱18) instead of bulk to avoid food spoiling without a large dorm fridge.',
-        'Ask the palengke vendor for "tali ng pechay o kangkong"—at ₱10–₱15 a bundle, it doubles the meal volume instantly.',
-        'Tokwa is the ultimate student protein: ~₱12-₱15 per block, versatile for adobo, sweet & sour, or crispy fried.',
+        'Buy produce "patingi-tingi" (1 onion ₱5–₱8, 2 eggs ₱18) instead of bulk when fridge space is tight.',
+        'Ask the palengke vendor for a ₱10–₱15 bundle of kangkong or pechay—it doubles meal volume and nutrients instantly.',
+        'Tokwa is the ultimate budget protein: ~₱15 per block and works for adobo, sweet & sour, or crispy frying.',
       ],
     },
     {
-      icon: '🍚',
+      icon: 'leaf-outline',
       title: 'Zero-Waste Leftover Rules',
       points: [
-        'Cold bahaw (leftover rice) makes the best crispy garlic sinangag because grains separate easily.',
-        'Leftover soup (like sopas or monggo) thickens overnight; just add 1/4 cup water or broth when reheating in the morning.',
-        'Never throw out vegetable stems (kangkong, pechay)—chop them finely and fry with garlic for crunch!',
+        'Cold bahaw (leftover rice) makes the best crispy garlic sinangag because the chilled grains separate cleanly.',
+        'Leftover soups (sopas or monggo) thicken overnight—add 1/4 cup water when reheating.',
+        'Finely chop crisp kangkong or pechay stems and stir-fry with garlic instead of discarding them.',
       ],
     },
     {
-      icon: '⚡',
-      title: 'Induction / Electric Stove Safety',
+      icon: 'flash-outline',
+      title: 'Induction & Electric Stove Safety',
       points: [
-        'Boarding houses often have shared electricity breakers. Cook on medium heat to avoid tripping the circuit breaker.',
-        'Always unplug your electric stove or immersion coil immediately after cooking.',
-        'Keep a heat-resistant silicone mat or wooden coaster to place your hot pan on.',
+        'Boarding houses often share breakers; cook on medium heat to avoid tripping the circuit.',
+        'Unplug electric burners and rice cookers immediately after cooking.',
+        'Keep a heat-resistant mat or wooden board ready before lifting a hot pot.',
       ],
     },
   ];
@@ -58,15 +61,25 @@ export const DormTipsModal = ({ visible, onClose }) => {
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.container}>
-        <View style={styles.topBar}>
-          <Text style={styles.topBarTitle}>💡 Dorm Cooking Survival Guide</Text>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+        <View
+          style={[
+            styles.topBar,
+            { backgroundColor: colors.surface, borderBottomColor: colors.border },
+          ]}
+        >
+          <View style={styles.titleRow}>
+            <Ionicons name="bulb" size={20} color={colors.olive} />
+            <Text style={[styles.topBarTitle, { color: colors.text, fontFamily: FONTS.serif }]}>
+              Kitchen & Dorm Survival Guide
+            </Text>
+          </View>
           <TouchableOpacity
-            style={styles.closeBtn}
+            style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
             onPress={onClose}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Text style={styles.closeIcon}>✕</Text>
+            <Ionicons name="close" size={18} color={colors.text} />
           </TouchableOpacity>
         </View>
 
@@ -75,33 +88,55 @@ export const DormTipsModal = ({ visible, onClose }) => {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.introCard}>
-            <Text style={styles.introTitle}>Practical Dorm Life Cooking</Text>
-            <Text style={styles.introDesc}>
-              Living in a boarding house with limited cookware and a ₱50–₱80 daily budget?
-              Here are tested strategies from Filipino student dormers.
+          <View
+            style={[
+              styles.introCard,
+              { backgroundColor: colors.oliveSoft, borderColor: colors.olive },
+            ]}
+          >
+            <Text style={[styles.introTitle, { color: colors.olive, fontFamily: FONTS.serif }]}>
+              Smart Cooking for Cozy Spaces
+            </Text>
+            <Text style={[styles.introDesc, { color: colors.textSecondary }]}>
+              Cooking with limited cookware and a ₱50–₱80 daily budget? Use these practical Filipino dorm cooking habits.
             </Text>
           </View>
 
           {TIPS.map((tip, idx) => (
-            <View key={idx} style={styles.tipCard}>
+            <View
+              key={idx}
+              style={[
+                styles.tipCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  ...cardShadow(colors, 2),
+                },
+              ]}
+            >
               <View style={styles.tipCardHeader}>
-                <Text style={styles.tipIcon}>{tip.icon}</Text>
-                <Text style={styles.tipCardTitle}>{tip.title}</Text>
+                <View style={[styles.tipIconWrap, { backgroundColor: colors.primarySoft }]}>
+                  <Ionicons name={tip.icon} size={18} color={colors.primary} />
+                </View>
+                <Text style={[styles.tipCardTitle, { color: colors.text }]}>{tip.title}</Text>
               </View>
               <View style={styles.pointsList}>
                 {tip.points.map((pt, pIdx) => (
                   <View key={pIdx} style={styles.pointRow}>
-                    <Text style={styles.bullet}>•</Text>
-                    <Text style={styles.pointText}>{pt}</Text>
+                    <View style={[styles.bulletDot, { backgroundColor: colors.primary }]} />
+                    <Text style={[styles.pointText, { color: colors.textSecondary }]}>{pt}</Text>
                   </View>
                 ))}
               </View>
             </View>
           ))}
 
-          <TouchableOpacity style={styles.doneButton} onPress={onClose}>
-            <Text style={styles.doneButtonText}>Got it, let's cook!</Text>
+          <TouchableOpacity
+            style={[styles.doneBtn, { backgroundColor: colors.primary }]}
+            onPress={onClose}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.doneBtnText}>Back to Cookbook</Text>
           </TouchableOpacity>
         </ScrollView>
       </SafeAreaView>
@@ -110,121 +145,70 @@ export const DormTipsModal = ({ visible, onClose }) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
-  },
+  container: { flex: 1 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   topBarTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
   },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeIcon: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  scrollBody: {
-    flex: 1,
-  },
-  content: {
-    padding: 16,
-  },
+  scrollBody: { flex: 1 },
+  content: { padding: 16, paddingBottom: 36 },
   introCard: {
-    backgroundColor: '#FFF7ED',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#FED7AA',
-  },
-  introTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#9A3412',
-    marginBottom: 4,
-  },
-  introDesc: {
-    fontSize: 13,
-    color: '#7C2D12',
-    lineHeight: 18,
-  },
-  tipCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
+    padding: 16,
     marginBottom: 14,
+  },
+  introTitle: { fontSize: 17, fontWeight: '700', marginBottom: 4 },
+  introDesc: { fontSize: 13, lineHeight: 20 },
+  tipCard: {
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    padding: 16,
+    marginBottom: 12,
   },
   tipCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F8FAFC',
-    paddingBottom: 8,
+    gap: 10,
+    marginBottom: 12,
   },
-  tipIcon: {
-    fontSize: 18,
-    marginRight: 8,
+  tipIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  tipCardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-    flex: 1,
-  },
-  pointsList: {
-    gap: 8,
-  },
-  pointRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  bullet: {
-    fontSize: 14,
-    color: '#EA580C',
-    marginRight: 8,
-    lineHeight: 18,
-  },
-  pointText: {
-    fontSize: 12,
-    color: '#334155',
-    flex: 1,
-    lineHeight: 18,
-  },
-  doneButton: {
-    backgroundColor: '#EA580C',
-    borderRadius: 12,
+  tipCardTitle: { fontSize: 15, fontWeight: '800', flex: 1 },
+  pointsList: { gap: 8 },
+  pointRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  bulletDot: { width: 6, height: 6, borderRadius: 3, marginTop: 7 },
+  pointText: { fontSize: 13, lineHeight: 20, flex: 1 },
+  doneBtn: {
+    borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 30,
+    marginTop: 8,
   },
-  doneButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 15,
-  },
+  doneBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });
-

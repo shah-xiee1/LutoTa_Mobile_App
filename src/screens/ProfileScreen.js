@@ -1,479 +1,458 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
+  TextInput,
+  Image,
+  Switch,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../context/AuthContext';
+import { useFavorites } from '../context/FavoritesContext';
+import { useCookbook } from '../context/CookbookContext';
+import { useTheme, useResponsive, confirmAction } from '../context/ThemeContext';
+import { uploadImageAsync } from '../services/storageService';
+import { Header } from '../components/Header';
+import { FONTS, cardShadow } from '../theme/theme';
 
-export const ProfileScreen = ({ onOpenAbout, onPromptLogin }) => {
-  const { user, isGuest, logout, updateProfile } = useAuth();
+export const ProfileScreen = ({ onOpenAbout, onOpenTips, onPromptLogin }) => {
+  const { user, firebaseUser, isAuthenticated, isGuest, logout, updateProfile } = useAuth();
+  const { favorites } = useFavorites();
+  const { personalRecipes, mealPlans } = useCookbook();
+  const { colors, isDark, toggleTheme, showToast } = useTheme();
+  const { contentMaxWidth, horizontalPad } = useResponsive();
 
-  const [dailyBudget, setDailyBudget] = useState(user?.dailyBudget || 70);
-  const [defaultCookware, setDefaultCookware] = useState(
-    user?.defaultCookware || '1 burner'
-  );
+  const [editing, setEditing] = useState(false);
+  const [nameInput, setNameInput] = useState('');
+  const [locationInput, setLocationInput] = useState('');
+  const [bioInput, setBioInput] = useState('');
 
-  useEffect(() => {
-    if (user) {
-      if (user.dailyBudget) setDailyBudget(user.dailyBudget);
-      if (user.defaultCookware) setDefaultCookware(user.defaultCookware);
-    }
-  }, [user]);
+  const dailyBudget = user?.dailyBudget || 75;
+  const defaultCookware = user?.defaultCookware || '1 burner';
 
   const COOKWARE_OPTIONS = ['1 burner', 'Rice cooker', '1 pot / pan', 'Induction stove'];
+
+  const handleToggleEdit = () => {
+    if (!editing) {
+      setNameInput(user?.name || '');
+      setLocationInput(user?.dormLocation || '');
+      setBioInput(user?.bio || '');
+    }
+    setEditing((e) => !e);
+  };
+
+  const handleAdjustBudget = (delta) => {
+    const next = Math.max(25, Math.min(300, dailyBudget + delta));
+    if (isAuthenticated) updateProfile({ dailyBudget: next }).catch(() => {});
+  };
 
   const handleCycleCookware = () => {
     const idx = COOKWARE_OPTIONS.indexOf(defaultCookware);
     const next = COOKWARE_OPTIONS[(idx + 1) % COOKWARE_OPTIONS.length];
-    setDefaultCookware(next);
-    if (user) {
-      updateProfile({ defaultCookware: next });
+    if (isAuthenticated) updateProfile({ defaultCookware: next }).catch(() => {});
+  };
+
+  const handleSaveProfile = async () => {
+    if (!isAuthenticated) return;
+    try {
+      await updateProfile({
+        name: nameInput.trim() || user?.name || 'Home Chef',
+        dormLocation: locationInput.trim() || 'Campus Boarding House',
+        bio: bioInput.trim(),
+      });
+      setEditing(false);
+      showToast('Profile updated!');
+    } catch (e) {
+      showToast(e?.message || 'Could not update profile.', 'error');
     }
   };
 
-  const handleAdjustBudget = (delta) => {
-    const nextBudget = Math.max(30, Math.min(200, dailyBudget + delta));
-    setDailyBudget(nextBudget);
-    if (user) {
-      updateProfile({ dailyBudget: nextBudget });
+  const handleChangeAvatar = async () => {
+    if (!isAuthenticated) {
+      showToast('Sign in to upload a profile photo.', 'info');
+      return;
     }
-  };
-
-  const handleLogoutConfirm = () => {
-    if (typeof window !== 'undefined' && window.confirm) {
-      if (window.confirm('Log out of your LutoTa account?')) {
-        logout();
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showToast('Photo library permission is needed.', 'error');
+        return;
       }
-    } else {
-      Alert.alert('Log Out', 'Are you sure you want to log out?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Log Out', style: 'destructive', onPress: logout },
-      ]);
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.35,
+        base64: true,
+      });
+      if (!res.canceled && res.assets?.[0]?.uri) {
+        const asset = res.assets[0];
+        const url = await uploadImageAsync(
+          {
+            uri: asset.uri,
+            base64: asset.base64 || null,
+            mimeType: asset.mimeType || 'image/jpeg',
+          },
+          'avatars',
+          firebaseUser.uid
+        );
+        await updateProfile({ avatarUrl: url });
+        showToast('Profile photo updated!');
+      }
+    } catch (e) {
+      showToast(e?.message || 'Could not upload avatar.', 'error');
     }
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Brand Header */}
-      <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <Text style={styles.brandEmoji}>🍲</Text>
-          <Text style={styles.brandTitle}>LutoTa</Text>
-        </View>
-        <Text style={styles.brandSubtitle}>
-          Dorm meals made easy & budget-friendly!
-        </Text>
-      </View>
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <Header
+        title="Chef Profile"
+        subtitle="Account, preferences & kitchen stats"
+        onOpenTips={onOpenTips}
+      />
 
-      {/* Guest Mode Banner if not logged in */}
-      {isGuest && (
-        <View style={styles.guestBanner}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.guestBannerTitle}>You are browsing as Guest</Text>
-            <Text style={styles.guestBannerSub}>
-              Log in or create an account to save your meals & budget across devices!
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.guestLoginBtn}
-            onPress={onPromptLogin}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingHorizontal: horizontalPad,
+            maxWidth: contentMaxWidth,
+            alignSelf: 'center',
+            width: '100%',
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {isGuest && !isAuthenticated && (
+          <View
+            style={[
+              styles.guestCard,
+              { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+            ]}
           >
-            <Text style={styles.guestLoginBtnText}>Sign In</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>
+                Browsing as Guest
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                Sign in or create an account to save recipes, meal plans, and shopping lists to Firebase.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.guestBtn, { backgroundColor: colors.primary }]}
+              onPress={onPromptLogin}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>Sign In</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Profile Identity Card */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, ...cardShadow(colors, 3) },
+          ]}
+        >
+          <View style={styles.avatarRow}>
+            <TouchableOpacity onPress={handleChangeAvatar} style={styles.avatarWrap}>
+              {user?.avatarUrl ? (
+                <Image source={{ uri: user.avatarUrl }} style={styles.avatarImg} />
+              ) : (
+                <View style={[styles.avatarPlaceholder, { backgroundColor: colors.primarySoft }]}>
+                  <Ionicons name="person" size={28} color={colors.primary} />
+                </View>
+              )}
+              {isAuthenticated && (
+                <View style={[styles.cameraBadge, { backgroundColor: colors.olive }]}>
+                  <Ionicons name="camera" size={12} color="#FFF" />
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.chefName, { color: colors.text, fontFamily: FONTS.serif }]}>
+                {user?.name || 'Guest Chef'}
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                {user ? `${user.email} • ${user.dormLocation || 'Home Kitchen'}` : 'Local Guest Session'}
+              </Text>
+              {!!user?.bio && !editing && (
+                <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 5 }}>
+                  {user.bio}
+                </Text>
+              )}
+            </View>
+
+            {isAuthenticated && (
+              <TouchableOpacity
+                style={[styles.editToggle, { backgroundColor: colors.surfaceAlt }]}
+                onPress={handleToggleEdit}
+              >
+                <Ionicons name={editing ? 'close' : 'create-outline'} size={18} color={colors.text} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {editing && (
+            <View style={{ marginTop: 14, gap: 10 }}>
+              <TextInput
+                style={[
+                  styles.input,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border, color: colors.text },
+                ]}
+                placeholder="Display Name"
+                placeholderTextColor={colors.textMuted}
+                value={nameInput}
+                onChangeText={setNameInput}
+              />
+              <TextInput
+                style={[
+                  styles.input,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border, color: colors.text },
+                ]}
+                placeholder="Kitchen / Dorm Location"
+                placeholderTextColor={colors.textMuted}
+                value={locationInput}
+                onChangeText={setLocationInput}
+              />
+              <TextInput
+                style={[
+                  styles.input,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border, color: colors.text },
+                ]}
+                placeholder="Short cooking bio..."
+                placeholderTextColor={colors.textMuted}
+                value={bioInput}
+                onChangeText={setBioInput}
+              />
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+                onPress={handleSaveProfile}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Save Profile</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Stats Row */}
+          <View style={[styles.statsRow, { borderTopColor: colors.border }]}>
+            <View style={styles.statCell}>
+              <Text style={[styles.statVal, { color: colors.primary }]}>{favorites.length}</Text>
+              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>Favorites</Text>
+            </View>
+            <View style={styles.statCell}>
+              <Text style={[styles.statVal, { color: colors.olive }]}>{personalRecipes.length}</Text>
+              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>My Recipes</Text>
+            </View>
+            <View style={styles.statCell}>
+              <Text style={[styles.statVal, { color: colors.text }]}>{mealPlans.length}</Text>
+              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>Planned</Text>
+            </View>
+            <View style={styles.statCell}>
+              <Text style={[styles.statVal, { color: colors.text }]}>
+                {user?.mealsCookedCount || 0}
+              </Text>
+              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>Cooked</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Preferences Card */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, ...cardShadow(colors, 2) },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: colors.text, fontFamily: FONTS.serif }]}>
+            Kitchen Preferences
+          </Text>
+
+          <View style={[styles.prefRow, { borderBottomColor: colors.border }]}>
+            <View style={styles.prefLeft}>
+              <Ionicons name="wallet-outline" size={20} color={colors.primary} />
+              <Text style={[styles.prefLabel, { color: colors.text }]}>Target Meal Budget</Text>
+            </View>
+            <View style={styles.budgetControls}>
+              <TouchableOpacity
+                style={[styles.miniStep, { backgroundColor: colors.surfaceAlt }]}
+                onPress={() => handleAdjustBudget(-5)}
+              >
+                <Text style={{ color: colors.text, fontWeight: '800' }}>-</Text>
+              </TouchableOpacity>
+              <Text style={{ color: colors.primary, fontWeight: '800', minWidth: 46, textAlign: 'center' }}>
+                ₱{dailyBudget}
+              </Text>
+              <TouchableOpacity
+                style={[styles.miniStep, { backgroundColor: colors.surfaceAlt }]}
+                onPress={() => handleAdjustBudget(5)}
+              >
+                <Text style={{ color: colors.text, fontWeight: '800' }}>+</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.prefRow, { borderBottomColor: colors.border }]}
+            onPress={handleCycleCookware}
+          >
+            <View style={styles.prefLeft}>
+              <Ionicons name="flame-outline" size={20} color={colors.olive} />
+              <Text style={[styles.prefLabel, { color: colors.text }]}>Default Cookware</Text>
+            </View>
+            <View style={[styles.pillValue, { backgroundColor: colors.oliveSoft }]}>
+              <Text style={{ color: colors.olive, fontWeight: '800', fontSize: 12 }}>
+                {defaultCookware}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <View style={[styles.prefRow, { borderBottomWidth: 0 }]}>
+            <View style={styles.prefLeft}>
+              <Ionicons name={isDark ? 'moon' : 'sunny-outline'} size={20} color={colors.text} />
+              <Text style={[styles.prefLabel, { color: colors.text }]}>Dark Cookbook Mode</Text>
+            </View>
+            <Switch
+              value={isDark}
+              onValueChange={toggleTheme}
+              trackColor={{ false: colors.borderStrong, true: colors.primary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </View>
+
+        {/* Actions & About */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, ...cardShadow(colors, 2) },
+          ]}
+        >
+          <TouchableOpacity
+            style={[styles.prefRow, { borderBottomColor: colors.border }]}
+            onPress={onOpenTips}
+          >
+            <View style={styles.prefLeft}>
+              <Ionicons name="bulb-outline" size={20} color={colors.olive} />
+              <Text style={[styles.prefLabel, { color: colors.text }]}>
+                Dorm & Single-Burner Tips
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.prefRow, { borderBottomWidth: 0 }]}
+            onPress={onOpenAbout}
+          >
+            <View style={styles.prefLeft}>
+              <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
+              <Text style={[styles.prefLabel, { color: colors.text }]}>
+                Project & Proponents Info
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
-      )}
 
-      {/* Profile Overview Card */}
-      <View style={styles.card}>
-        <Text style={styles.cardSectionLabel}>Profile Overview</Text>
-
-        <View style={styles.avatarRow}>
-          <View style={styles.avatarCircle}>
-            <Text style={styles.avatarIcon}>👤</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.chefName}>
-              {user ? user.name : 'Guest Student'}
+        {isAuthenticated && (
+          <TouchableOpacity
+            style={[styles.logoutBtn, { backgroundColor: colors.dangerSoft, borderColor: colors.danger }]}
+            onPress={() =>
+              confirmAction({
+                title: 'Sign Out',
+                message: 'Sign out of your LutoTa Cookbook account?',
+                confirmText: 'Sign Out',
+                onConfirm: logout,
+              })
+            }
+          >
+            <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+            <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 14 }}>
+              Sign Out
             </Text>
-            <Text style={styles.chefSub}>
-              {user ? `${user.email} • ${user.dormLocation}` : 'BSIT College Student, Boarding House'}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* Setting 1: Daily Budget */}
-        <View style={styles.settingRow}>
-          <View style={styles.settingLabelGroup}>
-            <Text style={styles.settingIcon}>🪙</Text>
-            <Text style={styles.settingLabel}>Daily budget</Text>
-          </View>
-
-          <View style={styles.budgetControl}>
-            <TouchableOpacity
-              style={styles.budgetMiniBtn}
-              onPress={() => handleAdjustBudget(-5)}
-            >
-              <Text style={styles.budgetMiniBtnText}>-</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.settingValue}>₱{dailyBudget}</Text>
-
-            <TouchableOpacity
-              style={styles.budgetMiniBtn}
-              onPress={() => handleAdjustBudget(5)}
-            >
-              <Text style={styles.budgetMiniBtnText}>+</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Setting 2: Default Cookware */}
-        <TouchableOpacity
-          style={styles.settingRow}
-          onPress={handleCycleCookware}
-          activeOpacity={0.7}
-        >
-          <View style={styles.settingLabelGroup}>
-            <Text style={styles.settingIcon}>🍳</Text>
-            <Text style={styles.settingLabel}>Default cookware</Text>
-          </View>
-          <View style={styles.cookwareValueBox}>
-            <Text style={styles.settingValue}>{defaultCookware}</Text>
-            <Text style={styles.chevron}> ›</Text>
-          </View>
-        </TouchableOpacity>
-      </View>
-
-      {/* Quick Stats Grid matching Figma: 12 Recipes Viewed • 5 Meals You Made • ₱70 Left Today */}
-      <View style={styles.card}>
-        <Text style={styles.cardSectionLabel}>Quick Stats</Text>
-
-        <View style={styles.statsRow}>
-          <View style={styles.statBox}>
-            <Text style={styles.statIcon}>📖</Text>
-            <Text style={styles.statNumber}>12</Text>
-            <Text style={styles.statLabel}>Recipes Viewed</Text>
-          </View>
-
-          <View style={styles.statDivider} />
-
-          <View style={styles.statBox}>
-            <Text style={styles.statIcon}>🔥</Text>
-            <Text style={styles.statNumber}>{user?.mealsCookedCount ?? 5}</Text>
-            <Text style={styles.statLabel}>Meals You Made</Text>
-          </View>
-
-          <View style={styles.statDivider} />
-
-          <View style={styles.statBox}>
-            <Text style={styles.statIcon}>💰</Text>
-            <Text style={styles.statNumber}>₱{dailyBudget}</Text>
-            <Text style={styles.statLabel}>Left Today</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Tip for you box matching Figma */}
-      <View style={styles.tipCard}>
-        <Text style={styles.tipTitle}>💡 Tip for you</Text>
-        <Text style={styles.tipMessage}>
-          You have made adobo 2x this week! Try the <Text style={{ fontWeight: '800' }}>₱40 Tortang Talong</Text> to stretch your remaining budget!
-        </Text>
-      </View>
-
-      {/* Project & Proposal Info Link */}
-      <TouchableOpacity
-        style={styles.projectInfoBtn}
-        onPress={onOpenAbout}
-        activeOpacity={0.8}
-      >
-        <View style={{ flex: 1 }}>
-          <Text style={styles.projectInfoTitle}>📋 BSIT Capstone & Proponents Info</Text>
-          <Text style={styles.projectInfoSub}>
-            Go, Moreno, Pagtalunan • Instructor Jomar Llevado
-          </Text>
-        </View>
-        <Text style={styles.projectInfoChevron}>→</Text>
-      </TouchableOpacity>
-
-      {/* Log Out Button if logged in */}
-      {user && (
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={handleLogoutConfirm}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.logoutBtnText}>🚪 Log Out</Text>
-        </TouchableOpacity>
-      )}
-
-      <View style={{ height: 40 }} />
-    </ScrollView>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FAFAF9',
-  },
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 24,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  brandRow: {
+  root: { flex: 1 },
+  content: { paddingTop: 14, paddingBottom: 40 },
+  guestCard: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  brandEmoji: {
-    fontSize: 20,
-    marginRight: 6,
-  },
-  brandTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#FF6B00',
-  },
-  brandSubtitle: {
-    fontSize: 11,
-    color: '#78716C',
-    marginTop: 2,
-  },
-  guestBanner: {
-    backgroundColor: '#FEF3C7',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
+    gap: 12,
     borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  guestBannerTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#92400E',
-  },
-  guestBannerSub: {
-    fontSize: 11,
-    color: '#B45309',
-    marginTop: 2,
-  },
-  guestLoginBtn: {
-    backgroundColor: '#D97706',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    marginLeft: 10,
-  },
-  guestLoginBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 11,
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 18,
+    padding: 14,
     marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E7E5E4',
   },
-  cardSectionLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#A8A29E',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 12,
-  },
-  avatarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatarCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#FFF7ED',
+  guestBtn: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12 },
+  card: { borderRadius: 20, borderWidth: 1, padding: 16, marginBottom: 14 },
+  avatarRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatarWrap: { position: 'relative' },
+  avatarImg: { width: 62, height: 62, borderRadius: 31 },
+  avatarPlaceholder: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
-    borderWidth: 1.5,
-    borderColor: '#FFEDD5',
   },
-  avatarIcon: {
-    fontSize: 22,
-  },
-  chefName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1C1917',
-  },
-  chefSub: {
-    fontSize: 11,
-    color: '#78716C',
-    marginTop: 2,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#F5F5F4',
-    marginVertical: 14,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-  },
-  settingLabelGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  settingIcon: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-  settingLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#292524',
-  },
-  settingValue: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FF6B00',
-  },
-  budgetControl: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  budgetMiniBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#F5F5F4',
+  cameraBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E7E5E4',
   },
-  budgetMiniBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#44403C',
-    lineHeight: 16,
-  },
-  cookwareValueBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  chevron: {
-    fontSize: 16,
-    color: '#A8A29E',
-  },
+  chefName: { fontSize: 20, fontWeight: '700' },
+  editToggle: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  saveBtn: { borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   statsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
+    borderTopWidth: 1,
+    marginTop: 16,
+    paddingTop: 14,
   },
-  statBox: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statIcon: {
-    fontSize: 16,
-    marginBottom: 4,
-  },
-  statNumber: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#1C1917',
-  },
-  statLabel: {
-    fontSize: 10,
-    color: '#78716C',
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  statDivider: {
-    width: 1,
-    height: 36,
-    backgroundColor: '#F5F5F4',
-  },
-  tipCard: {
-    backgroundColor: '#FFF7ED',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#FED7AA',
-  },
-  tipTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#9A3412',
-    marginBottom: 4,
-  },
-  tipMessage: {
-    fontSize: 12,
-    color: '#7C2D12',
-    lineHeight: 18,
-  },
-  projectInfoBtn: {
+  statCell: { flex: 1, alignItems: 'center' },
+  statVal: { fontSize: 20, fontWeight: '800' },
+  statLbl: { fontSize: 11, marginTop: 2, fontWeight: '600' },
+  cardTitle: { fontSize: 18, fontWeight: '700', marginBottom: 6 },
+  prefRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E7E5E4',
-    marginBottom: 14,
-  },
-  projectInfoTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1C1917',
-  },
-  projectInfoSub: {
-    fontSize: 11,
-    color: '#78716C',
-    marginTop: 2,
-  },
-  projectInfoChevron: {
-    fontSize: 16,
-    color: '#FF6B00',
-    fontWeight: '800',
-    marginLeft: 8,
-  },
-  logoutBtn: {
-    backgroundColor: '#FEE2E2',
-    borderRadius: 12,
+    justifyContent: 'space-between',
     paddingVertical: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#FECDD3',
+    borderBottomWidth: 1,
   },
-  logoutBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#DC2626',
+  prefLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  prefLabel: { fontSize: 14, fontWeight: '700' },
+  budgetControls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  miniStep: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  pillValue: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 13,
+    marginTop: 4,
   },
 });

@@ -1,103 +1,81 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   View,
-  SafeAreaView,
-  StatusBar,
   TouchableOpacity,
   Text,
   Modal,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { FavoritesProvider, useFavorites } from './src/context/FavoritesContext';
+import { CookbookProvider, useCookbook } from './src/context/CookbookContext';
+import { ThemeProvider, useTheme, useResponsive } from './src/context/ThemeContext';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { SignupScreen } from './src/screens/SignupScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
-import { PantryScreen } from './src/screens/PantryScreen';
 import { RecipeListScreen } from './src/screens/RecipeListScreen';
 import { BudgetScreen } from './src/screens/BudgetScreen';
-import { FavoritesScreen } from './src/screens/FavoritesScreen';
+import { PantryScreen } from './src/screens/PantryScreen';
+import { CookbookScreen } from './src/screens/CookbookScreen';
+import { PlannerShoppingScreen } from './src/screens/PlannerShoppingScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { AboutScreen } from './src/screens/AboutScreen';
 import { RecipeDetailModal } from './src/components/RecipeDetailModal';
 import { DormTipsModal } from './src/components/DormTipsModal';
-
-const PANTRY_STORAGE_KEY = '@lutota_user_pantry';
-const DEFAULT_PANTRY = [
-  'rice',
-  'egg',
-  'garlic',
-  'onion',
-  'soy_sauce',
-  'vinegar',
-  'chicken',
-  'cabbage',
-  'cooking_oil',
-];
+import { FONTS } from './src/theme/theme';
 
 function MainAppContent() {
   const { user, isGuest, resetGuest, loading } = useAuth();
-  const [authView, setAuthView] = useState('login'); // 'login' | 'signup'
+  const { favorites } = useFavorites();
+  const { userPantry, shoppingList } = useCookbook();
+  const { colors, isDark } = useTheme();
+  const { isWideNav } = useResponsive();
 
-  const [activeTab, setActiveTab] = useState('home'); // 'home' | 'pantry' | 'recipes' | 'favorites' | 'profile' | 'budget'
+  const [authView, setAuthView] = useState('login'); // 'login' | 'signup'
+  const [activeTab, setActiveTab] = useState('home'); // 'home' | 'explore' | 'cookbook' | 'planner' | 'profile'
+  const [subMode, setSubMode] = useState(null); // null | 'budget' | 'pantry'
+
+  const [exploreParams, setExploreParams] = useState({
+    query: '',
+    category: 'All',
+    sort: 'POPULAR',
+    pantryMode: false,
+  });
+
   const [selectedRecipe, setSelectedRecipe] = useState(null);
   const [aboutVisible, setAboutVisible] = useState(false);
   const [dormTipsVisible, setDormTipsVisible] = useState(false);
-  const [recipeSearchQuery, setRecipeSearchQuery] = useState('');
 
-  // User pantry state matching Figma prototype with offline AsyncStorage persistence
-  const [userPantry, setUserPantry] = useState(DEFAULT_PANTRY);
+  const pendingShopCount = shoppingList.filter((i) => !i.purchased).length;
 
-  useEffect(() => {
-    const loadPantry = async () => {
-      try {
-        const stored = await AsyncStorage.getItem(PANTRY_STORAGE_KEY);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            setUserPantry(parsed);
-          }
-        }
-      } catch (e) {
-        console.warn('Failed to load user pantry from storage', e);
-      }
-    };
-    loadPantry();
-  }, []);
-
-  const handleUpdatePantry = async (newPantry) => {
-    setUserPantry(newPantry);
-    try {
-      await AsyncStorage.setItem(PANTRY_STORAGE_KEY, JSON.stringify(newPantry));
-    } catch (e) {
-      console.warn('Failed to persist user pantry to storage', e);
+  const navigateTab = (tab, params = {}) => {
+    setSubMode(null);
+    if (tab === 'explore') {
+      setExploreParams({
+        query: params.query ?? '',
+        category: params.category ?? 'All',
+        sort: params.sort ?? 'POPULAR',
+        pantryMode: Boolean(params.pantryMode),
+      });
     }
+    setActiveTab(tab);
   };
 
-  const { favorites } = useFavorites();
-
-  const handleOpenRecipe = (recipe) => {
-    setSelectedRecipe(recipe);
-  };
-
-  const handleCloseRecipe = () => {
-    setSelectedRecipe(null);
-  };
-
-  // Loading state while checking persistent user session
   if (loading) {
     return (
-      <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#FF6B00" />
-        <Text style={styles.loadingText}>Loading LutoTa...</Text>
+      <SafeAreaView style={[styles.centerContainer, { backgroundColor: colors.bg }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary, fontFamily: FONTS.serif }]}>
+          Opening LutoTa Cookbook...
+        </Text>
       </SafeAreaView>
     );
   }
 
-  // If user is not logged in and has not chosen to continue as guest: show Auth screens
   if (!user && !isGuest) {
     if (authView === 'signup') {
       return <SignupScreen onNavigateLogin={() => setAuthView('login')} />;
@@ -105,211 +83,282 @@ function MainAppContent() {
     return <LoginScreen onNavigateSignup={() => setAuthView('signup')} />;
   }
 
-  return (
-    <SafeAreaView style={styles.safeContainer}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+  const NAV_ITEMS = [
+    { id: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
+    { id: 'explore', label: 'Explore', icon: 'compass-outline', activeIcon: 'compass' },
+    {
+      id: 'cookbook',
+      label: 'Cookbook',
+      icon: 'book-outline',
+      activeIcon: 'book',
+      badge: favorites.length,
+    },
+    {
+      id: 'planner',
+      label: 'Plan & Shop',
+      icon: 'calendar-outline',
+      activeIcon: 'calendar',
+      badge: pendingShopCount,
+    },
+    { id: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
+  ];
 
-      {/* Screen View */}
-      <View style={styles.mainContent}>
-        {activeTab === 'home' && (
+  const renderMainScreen = () => {
+    if (subMode === 'budget') {
+      return (
+        <BudgetScreen
+          onSelectRecipe={setSelectedRecipe}
+          onGoBack={() => setSubMode(null)}
+          onOpenTips={() => setDormTipsVisible(true)}
+        />
+      );
+    }
+
+    if (subMode === 'pantry') {
+      return (
+        <PantryScreen
+          onFindRecipes={() =>
+            navigateTab('explore', { pantryMode: true, sort: 'PANTRY' })
+          }
+          onGoBack={() => setSubMode(null)}
+          onOpenTips={() => setDormTipsVisible(true)}
+        />
+      );
+    }
+
+    switch (activeTab) {
+      case 'home':
+        return (
           <HomeScreen
-            onSelectRecipe={handleOpenRecipe}
-            onNavigateTab={(tab, query = '') => {
-              if (query) setRecipeSearchQuery(query);
-              setActiveTab(tab);
-            }}
-          />
-        )}
-
-        {activeTab === 'pantry' && (
-          <PantryScreen
-            userPantry={userPantry}
-            setUserPantry={handleUpdatePantry}
-            onFindRecipes={() => setActiveTab('recipes')}
-            onGoBack={() => setActiveTab('home')}
-          />
-        )}
-
-        {activeTab === 'recipes' && (
-          <RecipeListScreen
-            onSelectRecipe={handleOpenRecipe}
-            userPantry={userPantry}
-            initialSearch={recipeSearchQuery}
-            onClearSearch={() => setRecipeSearchQuery('')}
+            onSelectRecipe={setSelectedRecipe}
+            onNavigateTab={navigateTab}
+            onOpenBudget={() => setSubMode('budget')}
+            onOpenPantry={() => setSubMode('pantry')}
             onOpenTips={() => setDormTipsVisible(true)}
           />
-        )}
-
-        {activeTab === 'budget' && (
-          <BudgetScreen onSelectRecipe={handleOpenRecipe} />
-        )}
-
-        {activeTab === 'favorites' && (
-          <FavoritesScreen
-            onSelectRecipe={handleOpenRecipe}
-            onExplore={() => setActiveTab('recipes')}
+        );
+      case 'explore':
+        return (
+          <RecipeListScreen
+            key={`${exploreParams.category}-${exploreParams.sort}-${exploreParams.pantryMode}-${exploreParams.query}`}
+            onSelectRecipe={setSelectedRecipe}
+            initialSearch={exploreParams.query}
+            initialCategory={exploreParams.category}
+            initialSort={exploreParams.sort}
+            pantryModeActive={exploreParams.pantryMode}
+            onClearPantryMode={() =>
+              setExploreParams((p) => ({ ...p, pantryMode: false }))
+            }
+            onOpenBudget={() => setSubMode('budget')}
+            onOpenPantry={() => setSubMode('pantry')}
+            onOpenTips={() => setDormTipsVisible(true)}
           />
-        )}
-
-        {activeTab === 'profile' && (
+        );
+      case 'cookbook':
+        return (
+          <CookbookScreen
+            onSelectRecipe={setSelectedRecipe}
+            onExplore={() => navigateTab('explore')}
+            onPromptLogin={() => {
+              resetGuest();
+              setAuthView('login');
+            }}
+            onOpenTips={() => setDormTipsVisible(true)}
+          />
+        );
+      case 'planner':
+        return (
+          <PlannerShoppingScreen
+            onSelectRecipe={setSelectedRecipe}
+            onPromptLogin={() => {
+              resetGuest();
+              setAuthView('login');
+            }}
+            onOpenTips={() => setDormTipsVisible(true)}
+          />
+        );
+      case 'profile':
+      default:
+        return (
           <ProfileScreen
             onOpenAbout={() => setAboutVisible(true)}
+            onOpenTips={() => setDormTipsVisible(true)}
             onPromptLogin={() => {
               resetGuest();
               setAuthView('login');
             }}
           />
+        );
+    }
+  };
+
+  return (
+    <SafeAreaView style={[styles.safeContainer, { backgroundColor: colors.bg }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+
+      <View style={[styles.appShell, { flexDirection: isWideNav ? 'row' : 'column' }]}>
+        {/* Desktop / Wide Tablet Sidebar Rail */}
+        {isWideNav && (
+          <View
+            style={[
+              styles.sideRail,
+              { backgroundColor: colors.surface, borderRightColor: colors.border },
+            ]}
+          >
+            <View style={styles.railBrand}>
+              <View style={[styles.railLogo, { backgroundColor: colors.primarySoft }]}>
+                <Ionicons name="restaurant" size={20} color={colors.primary} />
+              </View>
+              <Text style={[styles.railTitle, { color: colors.text, fontFamily: FONTS.serif }]}>
+                LutoTa
+              </Text>
+            </View>
+
+            <View style={{ gap: 6, marginTop: 12 }}>
+              {NAV_ITEMS.map((item) => {
+                const active = activeTab === item.id && !subMode;
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={[
+                      styles.railItem,
+                      active && { backgroundColor: colors.primarySoft },
+                    ]}
+                    onPress={() => navigateTab(item.id)}
+                  >
+                    <Ionicons
+                      name={active ? item.activeIcon : item.icon}
+                      size={20}
+                      color={active ? colors.primary : colors.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.railLabel,
+                        { color: active ? colors.primary : colors.textSecondary },
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                    {item.badge > 0 && (
+                      <View style={[styles.railBadge, { backgroundColor: colors.primary }]}>
+                        <Text style={styles.badgeText}>{item.badge}</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+
+              <View style={[styles.railDivider, { backgroundColor: colors.border }]} />
+
+              <TouchableOpacity
+                style={[
+                  styles.railItem,
+                  subMode === 'budget' && { backgroundColor: colors.primarySoft },
+                ]}
+                onPress={() => setSubMode('budget')}
+              >
+                <Ionicons name="wallet-outline" size={19} color={colors.primary} />
+                <Text style={[styles.railLabel, { color: colors.text }]}>Budget Mode</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.railItem,
+                  subMode === 'pantry' && { backgroundColor: colors.oliveSoft },
+                ]}
+                onPress={() => setSubMode('pantry')}
+              >
+                <Ionicons name="basket-outline" size={19} color={colors.olive} />
+                <Text style={[styles.railLabel, { color: colors.text }]}>Pantry Mode</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Active Screen */}
+        <View style={styles.mainContent}>{renderMainScreen()}</View>
+
+        {/* Mobile Bottom Tab Bar */}
+        {!isWideNav && (
+          <View
+            style={[
+              styles.bottomNav,
+              { backgroundColor: colors.surface, borderTopColor: colors.border },
+            ]}
+          >
+            {NAV_ITEMS.map((item) => {
+              const active = activeTab === item.id && !subMode;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.navItem}
+                  onPress={() => navigateTab(item.id)}
+                  activeOpacity={0.75}
+                >
+                  <View style={{ position: 'relative' }}>
+                    <Ionicons
+                      name={active ? item.activeIcon : item.icon}
+                      size={21}
+                      color={active ? colors.primary : colors.textMuted}
+                    />
+                    {item.badge > 0 && (
+                      <View style={[styles.tabBadge, { backgroundColor: colors.primary }]}>
+                        <Text style={styles.badgeText}>{item.badge}</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text
+                    style={[
+                      styles.navLabel,
+                      { color: active ? colors.primary : colors.textMuted },
+                      active && { fontWeight: '800' },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         )}
       </View>
 
-      {/* 5 Bottom Navigation Tabs matching Figma Screenshot:
-          [Home] [Pantry] [Recipes] [Favorites] [Profile] */}
-      <View style={styles.bottomNav}>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('home')}
-          hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.navIcon, activeTab === 'home' && styles.navIconActive]}>
-            🏠
-          </Text>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'home' && styles.navLabelActive,
-            ]}
-          >
-            Home
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('pantry')}
-          hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
-          activeOpacity={0.7}
-        >
-          <View style={styles.iconWithBadge}>
-            <Text style={[styles.navIcon, activeTab === 'pantry' && styles.navIconActive]}>
-              🧺
-            </Text>
-            {userPantry.length > 0 && (
-              <View style={styles.tabDotBadge}>
-                <Text style={styles.tabDotBadgeText}>{userPantry.length}</Text>
-              </View>
-            )}
-          </View>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'pantry' && styles.navLabelActive,
-            ]}
-          >
-            Pantry
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('recipes')}
-          hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.navIcon, activeTab === 'recipes' && styles.navIconActive]}>
-            📋
-          </Text>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'recipes' && styles.navLabelActive,
-            ]}
-          >
-            Recipes
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('favorites')}
-          hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
-          activeOpacity={0.7}
-        >
-          <View style={styles.iconWithBadge}>
-            <Text style={[styles.navIcon, activeTab === 'favorites' && styles.navIconActive]}>
-              ❤️
-            </Text>
-            {favorites.length > 0 && (
-              <View style={styles.tabDotBadgeRed}>
-                <Text style={styles.tabDotBadgeText}>{favorites.length}</Text>
-              </View>
-            )}
-          </View>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'favorites' && styles.navLabelActive,
-            ]}
-          >
-            Favorites
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('profile')}
-          hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.navIcon, activeTab === 'profile' && styles.navIconActive]}>
-            👤
-          </Text>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'profile' && styles.navLabelActive,
-            ]}
-          >
-            Profile
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Recipe Detail Modal */}
+      {/* Modals */}
       <RecipeDetailModal
-        visible={!!selectedRecipe}
+        visible={Boolean(selectedRecipe)}
         recipe={selectedRecipe}
-        onClose={handleCloseRecipe}
+        onClose={() => setSelectedRecipe(null)}
+        onSelectRecipe={(next) => setSelectedRecipe(next)}
         userSelectedIngredients={userPantry}
       />
 
-      {/* Dorm Cooking Tips Modal */}
       <DormTipsModal
         visible={dormTipsVisible}
         onClose={() => setDormTipsVisible(false)}
       />
 
-      {/* About Project & Proponents Modal */}
       <Modal
         visible={aboutVisible}
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={() => setAboutVisible(false)}
       >
-        <SafeAreaView
-          style={{
-            flex: 1,
-            backgroundColor: '#FAFAF9',
-            paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
-          }}
-        >
-          <View style={styles.aboutModalTop}>
-            <Text style={styles.aboutModalTitle}>Project Details</Text>
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+          <View
+            style={[
+              styles.aboutTop,
+              { backgroundColor: colors.surface, borderBottomColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.aboutTitle, { color: colors.text, fontFamily: FONTS.serif }]}>
+              Project Details
+            </Text>
             <TouchableOpacity
-              style={styles.aboutCloseBtn}
+              style={[styles.aboutClose, { backgroundColor: colors.surfaceAlt }]}
               onPress={() => setAboutVisible(false)}
             >
-              <Text style={styles.aboutCloseIcon}>✕</Text>
+              <Ionicons name="close" size={18} color={colors.text} />
             </TouchableOpacity>
           </View>
           <AboutScreen onClose={() => setAboutVisible(false)} />
@@ -321,130 +370,73 @@ function MainAppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <FavoritesProvider>
-        <MainAppContent />
-      </FavoritesProvider>
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <ThemeProvider>
+          <FavoritesProvider>
+            <CookbookProvider>
+              <MainAppContent />
+            </CookbookProvider>
+          </FavoritesProvider>
+        </ThemeProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  safeContainer: {
-    flex: 1,
-    backgroundColor: '#FAFAF9',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
+  safeContainer: { flex: 1 },
+  appShell: { flex: 1 },
+  mainContent: { flex: 1 },
+  centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  loadingText: { marginTop: 12, fontSize: 15, fontWeight: '600' },
+  sideRail: {
+    width: 226,
+    borderRightWidth: 1,
+    padding: 16,
   },
-  centerContainer: {
-    flex: 1,
-    backgroundColor: '#FAFAF9',
+  railBrand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6, marginBottom: 8 },
+  railLogo: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  railTitle: { fontSize: 22, fontWeight: '700' },
+  railItem: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 12,
   },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#78716C',
-    fontWeight: '600',
-  },
-  mainContent: {
-    flex: 1,
-    backgroundColor: '#FAFAF9',
-  },
+  railLabel: { fontSize: 14, fontWeight: '700', flex: 1 },
+  railBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
+  railDivider: { height: 1, marginVertical: 10 },
   bottomNav: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E7E5E4',
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'android' ? 44 : 10,
-    elevation: 12,
-    zIndex: 999,
+    paddingTop: 7,
+    paddingBottom: 8,
   },
-  navItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 3,
-    minHeight: 44,
-  },
-  navIcon: {
-    fontSize: 18,
-    marginBottom: 2,
-    opacity: 0.6,
-  },
-  navIconActive: {
-    opacity: 1,
-    transform: [{ scale: 1.1 }],
-  },
-  iconWithBadge: {
-    position: 'relative',
-    alignItems: 'center',
-  },
-  tabDotBadge: {
+  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  navLabel: { fontSize: 10, fontWeight: '600', marginTop: 3 },
+  tabBadge: {
     position: 'absolute',
-    top: -3,
-    right: -8,
-    backgroundColor: '#FF6B00',
-    borderRadius: 7,
-    minWidth: 14,
-    height: 14,
+    top: -4,
+    right: -10,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 2,
+    paddingHorizontal: 3,
   },
-  tabDotBadgeRed: {
-    position: 'absolute',
-    top: -3,
-    right: -8,
-    backgroundColor: '#EF4444',
-    borderRadius: 7,
-    minWidth: 14,
-    height: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 2,
-  },
-  tabDotBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 8,
-    fontWeight: '800',
-  },
-  navLabel: {
-    fontSize: 10,
-    color: '#78716C',
-    fontWeight: '600',
-  },
-  navLabelActive: {
-    color: '#FF6B00',
-    fontWeight: '800',
-  },
-  aboutModalTop: {
+  badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+  aboutTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E7E5E4',
   },
-  aboutModalTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1C1917',
-  },
-  aboutCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F5F5F4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  aboutCloseIcon: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#57534E',
-  },
+  aboutTitle: { fontSize: 17, fontWeight: '700' },
+  aboutClose: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

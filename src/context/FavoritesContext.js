@@ -1,58 +1,97 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth } from './AuthContext';
+import {
+  subscribeFavorites,
+  setFavoriteRemote,
+} from '../services/firestoreService';
 
-const FAVORITES_STORAGE_KEY = '@lutota_saved_favorites';
+const GUEST_FAVORITES_KEY = '@lutota_guest_favorites';
 
 const FavoritesContext = createContext();
 
 export const FavoritesProvider = ({ children }) => {
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || null;
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadFavorites();
-  }, []);
-
-  const loadFavorites = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(FAVORITES_STORAGE_KEY);
-      if (stored) {
-        setFavorites(JSON.parse(stored));
-      }
-    } catch (e) {
-      console.warn('Failed to load favorites from AsyncStorage', e);
-    } finally {
-      setLoading(false);
+    if (uid) {
+      const unsub = subscribeFavorites(
+        uid,
+        (ids) => {
+          setFavorites(ids);
+          setLoading(false);
+        },
+        () => {
+          setLoading(false);
+        }
+      );
+      return () => unsub();
     }
-  };
 
-  const toggleFavorite = async (recipeId) => {
-    try {
-      let updated;
-      if (favorites.includes(recipeId)) {
-        updated = favorites.filter((id) => id !== recipeId);
+    let active = true;
+    AsyncStorage.getItem(GUEST_FAVORITES_KEY)
+      .then((stored) => {
+        if (!active) return;
+        setFavorites(stored ? JSON.parse(stored) : []);
+      })
+      .catch(() => {
+        if (active) setFavorites([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [uid]);
+
+  const toggleFavorite = useCallback(
+    async (recipeId) => {
+      if (!recipeId) return;
+      const currentlyFav = favorites.includes(recipeId);
+      const next = currentlyFav
+        ? favorites.filter((id) => id !== recipeId)
+        : [recipeId, ...favorites];
+
+      setFavorites(next);
+
+      if (uid) {
+        try {
+          await setFavoriteRemote(uid, recipeId, !currentlyFav);
+        } catch (e) {
+          setFavorites(favorites);
+          throw e;
+        }
       } else {
-        updated = [...favorites, recipeId];
+        await AsyncStorage.setItem(GUEST_FAVORITES_KEY, JSON.stringify(next)).catch(() => {});
       }
-      setFavorites(updated);
-      await AsyncStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.warn('Failed to toggle favorite', e);
-    }
-  };
+    },
+    [favorites, uid]
+  );
 
-  const isFavorite = (recipeId) => {
-    return favorites.includes(recipeId);
-  };
+  const isFavorite = useCallback(
+    (recipeId) => favorites.includes(recipeId),
+    [favorites]
+  );
 
-  const clearAllFavorites = async () => {
-    try {
-      setFavorites([]);
-      await AsyncStorage.removeItem(FAVORITES_STORAGE_KEY);
-    } catch (e) {
-      console.warn('Failed to clear favorites', e);
+  const clearAllFavorites = useCallback(async () => {
+    const previous = [...favorites];
+    setFavorites([]);
+    if (uid) {
+      try {
+        await Promise.all(previous.map((id) => setFavoriteRemote(uid, id, false)));
+      } catch (e) {
+        setFavorites(previous);
+        throw e;
+      }
+    } else {
+      await AsyncStorage.removeItem(GUEST_FAVORITES_KEY).catch(() => {});
     }
-  };
+  }, [favorites, uid]);
 
   return (
     <FavoritesContext.Provider
@@ -70,4 +109,3 @@ export const FavoritesProvider = ({ children }) => {
 };
 
 export const useFavorites = () => useContext(FavoritesContext);
-
